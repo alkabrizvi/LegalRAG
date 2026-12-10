@@ -1,0 +1,24 @@
+# Environment & Secrets
+.env
+*.env.local
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Vector Store & Processed Outputs (generated locally)
+chroma_db/
+data/chat_history.db
+data/processed/*.json
+data/processed/*.jsonl
+data/processed/*.txt
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

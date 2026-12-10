@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NyayaRAG — Indian Legal Document Intelligence</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile Sidebar Overlay -->
+    <div id="sidebar-overlay" class="sidebar-overlay hidden"></div>
+
+    <!-- Left Control & Corpus Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">§</div>
+        <div>
+          <h1>NyayaRAG</h1>
+          <p class="brand-subtitle">Legal Document Intelligence</p>
+        </div>
+      </div>
+
+      <section class="panel history-panel" aria-label="Chat History">
+        <div class="panel-header">
+          <span>Chat History</span>
+          <button id="new-chat-btn" class="link-btn" type="button">+ New Chat</button>
+        </div>
+        <div id="session-list" class="session-list">
+          <div class="empty-muted">No saved chats yet.</div>
+        </div>
+      </section>
+
+      <section class="panel memory-panel" aria-label="Session Memory">
+        <div class="panel-header">
+          <span>Session Memory</span>
+          <span id="memory-turns-badge" class="badge badge-muted">0 / 10 turns</span>
+        </div>
+        <p id="memory-summary-text" class="memory-summary-text">
+          No active conversation turns in memory.
+        </p>
+        <div id="memory-topics" class="memory-topics"></div>
+      </section>
+
+      <section class="panel status-panel" aria-label="System Status">
+        <div class="panel-header">
+          <span>Corpus &amp; Engine</span>
+          <span id="health-badge" class="badge badge-muted">Connecting...</span>
+        </div>
+        <div id="health-details" class="health-details">
+          <div class="stat-row"><span>Indexed Chunks</span><strong id="stat-chunks">—</strong></div>
+          <div class="stat-row"><span>Parent Sections</span><strong id="stat-parents">—</strong></div>
+          <div class="stat-row"><span>Embedding Dim</span><strong id="stat-dim">—</strong></div>
+          <div class="stat-row"><span>Groq LLM</span><strong id="stat-groq">—</strong></div>
+        </div>
+      </section>
+
+      <section class="panel ingest-panel" aria-label="Document Ingestion">
+        <div class="panel-header">
+          <span>Document Ingestion</span>
+          <span class="badge badge-gold">Multi-Format</span>
+        </div>
+        <div class="ingest-btn-grid">
+          <button id="sidebar-ingest-pdf-btn" class="ingest-action-btn primary" type="button" data-ingest-tab="pdf">
+            📄 PDF Ingestion
+          </button>
+          <button id="sidebar-ingest-all-btn" class="ingest-action-btn" type="button" data-ingest-tab="files">
+            📁 All Files
+          </button>
+          <button id="sidebar-ingest-text-btn" class="ingest-action-btn" type="button" data-ingest-tab="text">
+            📝 Paste Text
+          </button>
+          <button id="sidebar-ingest-url-btn" class="ingest-action-btn" type="button" data-ingest-tab="url">
+            🌐 Web URL
+          </button>
+        </div>
+        <button id="sidebar-ingest-corpus-btn" class="ingest-action-btn full-width-btn" type="button" data-ingest-tab="corpus">
+          🔄 Re-index All Raw Corpus
+        </button>
+      </section>
+
+      <section class="panel filter-panel" aria-label="Metadata Filters">
+        <div class="panel-header">
+          <span>Retrieval Filters</span>
+          <button id="reset-filters-btn" class="link-btn" type="button">Reset</button>
+        </div>
+
+        <label class="field-label" for="document-filter">Legal Document</label>
+        <select id="document-filter" class="field-input">
+          <option value="all">All Indexed Statutes &amp; Constitution</option>
+        </select>
+
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="section-filter">Section / Article</label>
+            <input id="section-filter" class="field-input" type="text" placeholder="e.g. 21, 173" />
+          </div>
+          <div>
+            <label class="field-label" for="year-filter">Year</label>
+            <select id="year-filter" class="field-input">
+              <option value="">Any Year</option>
+              <option value="2024">2024</option>
+              <option value="2023">2023</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="field-label" for="topk-range">
+          Retrieved Contexts: <strong id="topk-value">6</strong>
+        </label>
+        <input id="topk-range" type="range" min="2" max="12" value="6" class="range-input" />
+
+        <label class="field-label" for="mode-select">Query Mode</label>
+        <select id="mode-select" class="field-input">
+          <option value="chat">Grounded Legal Answer (Groq + Hybrid RAG)</option>
+          <option value="retrieve">Retrieval Inspector Only (No LLM Call)</option>
+        </select>
+      </section>
+
+      <section class="panel samples-panel" aria-label="Sample Queries">
+        <div class="panel-header">
+          <span>Research Prompts</span>
+        </div>
+        <div class="sample-list">
+          <button type="button" class="sample-btn" data-query="What safeguards are provided on arrest and detention under Article 22 of the Constitution of India?">
+            Article 22 safeguards on arrest &amp; detention
+          </button>
+          <button type="button" class="sample-btn" data-query="When may a police officer arrest without a warrant under Section 35 of BNSS 2023?">
+            Arrest without warrant under BNSS Section 35
+          </button>
+          <button type="button" class="sample-btn" data-query="Explain the conditions and certificate required for admissibility of electronic records under Section 63 of BSA 2023.">
+            Electronic record admissibility (BSA Sec. 63)
+          </button>
+          <button type="button" class="sample-btn" data-query="How is First Information Report (FIR) and Zero FIR recorded under Section 173 of BNSS 2023?">
+            FIR &amp; Zero FIR procedure (BNSS Sec. 173)
+          </button>
+        </div>
+      </section>
+
+      <div class="sidebar-footer">
+        <button id="clear-chat-btn" class="btn-secondary full-width" type="button">
+          Clear Conversation
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Chat & Citation Workspace -->
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="menu-toggle-btn" class="icon-btn mobile-only" type="button" aria-label="Toggle sidebar">
+            ☰
+          </button>
+          <div>
+            <h2>Legal Research Console</h2>
+            <p id="active-filter-summary" class="topbar-sub">
+              Hybrid Search (ChromaDB 768d + BM25 + RRF) • Session <span id="session-badge">—</span>
+              • <span id="memory-topbar-status">Memory: 0/10 turns</span>
+            </p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button id="open-pdf-ingest-btn" class="btn-ingest-pdf" type="button" title="Upload and index PDF documents">
+            📄 PDF Ingestion
+          </button>
+          <button id="open-all-ingest-btn" class="btn-ingest-all" type="button" title="Ingest DOCX, TXT, MD, CSV, JSON, HTML, Text or URL">
+            📥 All Ingestion
+          </button>
+          <button id="top-clear-btn" class="btn-ghost" type="button">New Session</button>
+        </div>
+      </header>
+
+      <div id="error-banner" class="error-banner hidden" role="alert">
+        <span id="error-message"></span>
+        <button id="dismiss-error-btn" type="button" aria-label="Dismiss error">×</button>
+      </div>
+
+      <section id="chat-feed" class="chat-feed" aria-live="polite">
+        <div class="welcome-card">
+          <div class="welcome-kicker">Source-Grounded Legal RAG</div>
+          <h3>Query Indian Constitutional &amp; Statutory Provisions</h3>
+          <p>
+            Every response is grounded using hierarchical parent-child retrieval, semantic similarity
+            (<code>paraphrase-multilingual-mpnet-base-v2</code>), BM25 statutory keyword matching,
+            Reciprocal Rank Fusion (RRF), and legal regex pattern extraction.
+          </p>
+          <div class="welcome-chips">
+            <span>The Constitution of India (2024)</span>
+            <span>Bharatiya Nagarik Suraksha Sanhita, 2023</span>
+            <span>Bharatiya Sakshya Adhiniyam, 2023</span>
+          </div>
+        </div>
+      </section>
+
+      <footer class="composer-wrap">
+        <form id="chat-form" class="composer">
+          <button
+            id="composer-ingest-btn"
+            class="btn-composer-ingest"
+            type="button"
+            title="Ingest PDF or other documents into knowledge base"
+            aria-label="Ingest document"
+          >
+            📎
+          </button>
+          <textarea
+            id="question-input"
+            rows="2"
+            placeholder="Ask a legal research question (e.g., 'Explain Section 173 of BNSS on FIR registration' or follow up on the previous answer)..."
+            required
+          ></textarea>
+          <button id="send-btn" class="btn-primary" type="submit">
+            <span id="send-btn-text">Research</span>
+            <span id="send-spinner" class="spinner hidden" aria-hidden="true"></span>
+          </button>
+        </form>
+        <p class="disclaimer-line">
+          For legal research and informational analysis only; outputs cite retrieved statutory text and do not constitute formal legal advice.
+        </p>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Document Ingestion Studio Modal -->
+  <div id="ingest-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ingest-modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h3 id="ingest-modal-title">Document Ingestion Studio</h3>
+          <p class="modal-subtitle">Index PDFs, Word docs, Markdown, CSV, JSON, HTML, pasted text, or web URLs into ChromaDB &amp; BM25.</p>
+        </div>
+        <button id="close-ingest-modal-btn" class="modal-close-btn" type="button" aria-label="Close ingestion modal">×</button>
+      </div>
+
+      <div class="ingest-tabs" role="tablist">
+        <button type="button" class="ingest-tab active" data-tab="pdf" role="tab" aria-selected="true">📄 PDF Ingestion</button>
+        <button type="button" class="ingest-tab" data-tab="files" role="tab" aria-selected="false">📁 All File Types</button>
+        <button type="button" class="ingest-tab" data-tab="text" role="tab" aria-selected="false">📝 Paste Text</button>
+        <button type="button" class="ingest-tab" data-tab="url" role="tab" aria-selected="false">🌐 Web URL</button>
+        <button type="button" class="ingest-tab" data-tab="corpus" role="tab" aria-selected="false">🔄 Corpus Sync</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Tab 1: PDF Ingestion -->
+        <form id="ingest-pdf-form" class="ingest-tab-pane active" data-pane="pdf">
+          <div id="pdf-dropzone" class="dropzone" tabindex="0">
+            <input id="pdf-file-input" type="file" accept=".pdf,application/pdf" multiple class="hidden-file-input" />
+            <div class="dropzone-icon">📄</div>
+            <div class="dropzone-title">Drop PDF file(s) here or <span class="dropzone-link">browse</span></div>
+            <div class="dropzone-hint">Supports single or multiple searchable legal PDFs (statutes, judgments, contracts, bare acts).</div>
+          </div>
+          <div id="pdf-file-list" class="selected-files-list hidden"></div>
+
+          <div class="ingest-meta-grid">
+            <div>
+              <label class="modal-label" for="pdf-doc-name">Document Name (Optional)</label>
+              <input id="pdf-doc-name" class="modal-input" type="text" placeholder="Auto-detected from PDF if empty" />
+            </div>
+            <div>
+              <label class="modal-label" for="pdf-doc-type">Document Type</label>
+              <select id="pdf-doc-type" class="modal-input">
+                <option value="statute">Statute / Act</option>
+                <option value="constitution">Constitution</option>
+                <option value="case_law">Case Law / Judgment</option>
+                <option value="contract">Contract / Agreement</option>
+                <option value="legal_doc">General Legal Document</option>
+              </select>
+            </div>
+            <div>
+              <label class="modal-label" for="pdf-doc-year">Year (Optional)</label>
+              <input id="pdf-doc-year" class="modal-input" type="number" min="1800" max="2100" placeholder="e.g. 2024" />
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input id="pdf-force-reindex" type="checkbox" checked />
+            <span>Overwrite &amp; re-index if this document already exists</span>
+          </label>
+
+          <div class="modal-actions">
+            <button id="submit-pdf-ingest-btn" class="btn-primary" type="submit">
+              <span>Ingest PDF(s)</span>
+            </button>
+          </div>
+        </form>
+
+        <!-- Tab 2: All File Types -->
+        <form id="ingest-files-form" class="ingest-tab-pane hidden" data-pane="files">
+          <div class="format-chips">
+            <span>.pdf</span><span>.docx</span><span>.txt</span><span>.md</span>
+            <span>.csv</span><span>.json</span><span>.jsonl</span><span>.html</span><span>.xml</span><span>.log</span>
+          </div>
+          <div id="all-dropzone" class="dropzone" tabindex="0">
+            <input
+              id="all-file-input"
+              type="file"
+              accept=".pdf,.txt,.md,.markdown,.docx,.csv,.json,.jsonl,.html,.htm,.xml,.log"
+              multiple
+              class="hidden-file-input"
+            />
+            <div class="dropzone-icon">📁</div>
+            <div class="dropzone-title">Drop any supported document(s) or <span class="dropzone-link">browse</span></div>
+            <div class="dropzone-hint">Batch upload PDF, Word (.docx), Text, Markdown, CSV, JSON, HTML, or XML files.</div>
+          </div>
+          <div id="all-file-list" class="selected-files-list hidden"></div>
+
+          <div class="ingest-meta-grid">
+            <div>
+              <label class="modal-label" for="all-doc-name">Document Name (Single File)</label>
+              <input id="all-doc-name" class="modal-input" type="text" placeholder="Auto-detected from filename" />
+            </div>
+            <div>
+              <label class="modal-label" for="all-doc-type">Document Type</label>
+              <select id="all-doc-type" class="modal-input">
+                <option value="statute">Statute / Act</option>
+                <option value="case_law">Case Law / Judgment</option>
+                <option value="contract">Contract / Policy</option>
+                <option value="dataset">Structured Dataset (CSV/JSON)</option>
+                <option value="legal_doc">General Document</option>
+              </select>
+            </div>
+            <div>
+              <label class="modal-label" for="all-doc-year">Year (Optional)</label>
+              <input id="all-doc-year" class="modal-input" type="number" min="1800" max="2100" placeholder="e.g. 2025" />
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input id="all-force-reindex" type="checkbox" checked />
+            <span>Overwrite &amp; re-index if document already exists</span>
+          </label>
+
+          <div class="modal-actions">
+            <button id="submit-all-ingest-btn" class="btn-primary" type="submit">
+              <span>Ingest Selected Files</span>
+            </button>
+          </div>
+        </form>
+
+        <!-- Tab 3: Paste Raw Text -->
+        <form id="ingest-text-form" class="ingest-tab-pane hidden" data-pane="text">
+          <div class="ingest-meta-grid">
+            <div>
+              <label class="modal-label" for="text-doc-title">Document Title *</label>
+              <input id="text-doc-title" class="modal-input" type="text" placeholder="e.g. High Court Bail Order Notes" required />
+            </div>
+            <div>
+              <label class="modal-label" for="text-doc-type">Document Type</label>
+              <select id="text-doc-type" class="modal-input">
+                <option value="case_law">Case Law / Notes</option>
+                <option value="statute">Statute / Section</option>
+                <option value="contract">Contract / Clause</option>
+                <option value="legal_doc">General Legal Text</option>
+              </select>
+            </div>
+            <div>
+              <label class="modal-label" for="text-doc-year">Year (Optional)</label>
+              <input id="text-doc-year" class="modal-input" type="number" min="1800" max="2100" placeholder="e.g. 2025" />
+            </div>
+          </div>
+
+          <label class="modal-label" for="text-doc-body">Legal Text / Clauses / Notes *</label>
+          <textarea
+            id="text-doc-body"
+            class="modal-textarea"
+            rows="7"
+            placeholder="Paste statutory provisions, judgment excerpts, contracts, or research notes here..."
+            required
+          ></textarea>
+
+          <label class="checkbox-row">
+            <input id="text-force-reindex" type="checkbox" checked />
+            <span>Overwrite &amp; re-index if title already exists</span>
+          </label>
+
+          <div class="modal-actions">
+            <button id="submit-text-ingest-btn" class="btn-primary" type="submit">
+              <span>Ingest Text</span>
+            </button>
+          </div>
+        </form>
+
+        <!-- Tab 4: Web URL Ingestion -->
+        <form id="ingest-url-form" class="ingest-tab-pane hidden" data-pane="url">
+          <label class="modal-label" for="url-input">Web Page or PDF URL *</label>
+          <input id="url-input" class="modal-input" type="url" placeholder="https://example.com/act-or-document.pdf" required />
+
+          <div class="ingest-meta-grid">
+            <div>
+              <label class="modal-label" for="url-doc-title">Document Title (Optional)</label>
+              <input id="url-doc-title" class="modal-input" type="text" placeholder="Auto-detected from page title or URL" />
+            </div>
+            <div>
+              <label class="modal-label" for="url-doc-type">Document Type</label>
+              <select id="url-doc-type" class="modal-input">
+                <option value="statute">Statute / Web Resource</option>
+                <option value="case_law">Case Law / Judgment</option>
+                <option value="legal_doc">Article / Guide</option>
+              </select>
+            </div>
+            <div>
+              <label class="modal-label" for="url-doc-year">Year (Optional)</label>
+              <input id="url-doc-year" class="modal-input" type="number" min="1800" max="2100" placeholder="e.g. 2025" />
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input id="url-force-reindex" type="checkbox" checked />
+            <span>Overwrite &amp; re-index if URL document already exists</span>
+          </label>
+
+          <div class="modal-actions">
+            <button id="submit-url-ingest-btn" class="btn-primary" type="submit">
+              <span>Fetch &amp; Ingest URL</span>
+            </button>
+          </div>
+        </form>
+
+        <!-- Tab 5: Corpus Sync & Management -->
+        <div id="ingest-corpus-pane" class="ingest-tab-pane hidden" data-pane="corpus">
+          <p class="corpus-help-text">
+            Scan <code>data/raw/</code> for all supported files (PDF, DOCX, TXT, MD, CSV, JSON, HTML) and rebuild the ChromaDB + BM25 index.
+          </p>
+          <div class="corpus-options">
+            <label class="checkbox-row">
+              <input id="corpus-use-cached" type="checkbox" />
+              <span>Use cached cleaned JSONL from <code>data/processed/</code> (faster)</span>
+            </label>
+            <label class="checkbox-row">
+              <input id="corpus-force-reindex" type="checkbox" />
+              <span>Force full re-index (delete &amp; rebuild existing chunks)</span>
+            </label>
+          </div>
+          <div class="modal-actions">
+            <button id="submit-corpus-ingest-btn" class="btn-primary" type="button">
+              <span>🔄 Run Full Corpus Ingestion</span>
+            </button>
+          </div>
+
+          <div class="indexed-docs-section">
+            <div class="indexed-docs-header">Currently Indexed Documents</div>
+            <div id="modal-indexed-docs-list" class="indexed-docs-list">
+              <div class="empty-muted">Loading indexed documents...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Result / Progress Box -->
+        <div id="ingest-status-box" class="ingest-status-box hidden" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/script.js"></script>
+</body>
+</html>
